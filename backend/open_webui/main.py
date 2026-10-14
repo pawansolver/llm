@@ -946,7 +946,14 @@ async def get_models(request: Request, refresh: bool = False, user=Depends(get_v
         allowed_ids = [m.strip() for m in default_models_str.split(',') if m.strip()]
         if allowed_ids:
             models_by_id = {model['id']: model for model in models}
-            filtered = [models_by_id[mid] for mid in allowed_ids if mid in models_by_id]
+            filtered = []
+            for mid in allowed_ids:
+                if mid in models_by_id:
+                    filtered.append(models_by_id[mid])
+                else:
+                    alt_mid = mid.removeprefix('openai/') if mid.startswith('openai/') else f'openai/{mid}'
+                    if alt_mid in models_by_id:
+                        filtered.append(models_by_id[alt_mid])
             if filtered:
                 models = filtered
 

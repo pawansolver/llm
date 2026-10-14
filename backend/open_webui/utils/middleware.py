@@ -2760,26 +2760,50 @@ async def process_chat_payload(request, form_data, user, metadata, model):
             set_last_user_message_content(fallback, form_data['messages'])
             prompt = fallback
 
+    # Token-Saving Optimization 1: Prune heavy tool results from older conversation turns.
+    # Keeps only recent turn tool outputs intact; truncates previous turn tool responses to save 70%+ tokens.
+    all_msgs = form_data.get('messages', [])
+    last_user_idx = -1
+    for idx, msg in enumerate(all_msgs):
+        if msg.get('role') == 'user':
+            last_user_idx = idx
+
+    if last_user_idx > 0:
+        for idx in range(last_user_idx):
+            msg = all_msgs[idx]
+            if msg.get('role') == 'tool':
+                c = msg.get('content', '')
+                if isinstance(c, str) and len(c) > 300:
+                    msg['content'] = c[:200] + "... [Previous tool result compacted to save context tokens]"
+
     # Prepend default skills prompt to user message if enabled to enforce skills discovery for every request
     enable_skills_prompt = await Config.get('skills.default_prompt.enable', ENABLE_DEFAULT_SKILLS_PROMPT)
     if enable_skills_prompt:
-        skills_prompt_template = await Config.get('skills.default_prompt_template', DEFAULT_SKILLS_USER_PROMPT)
-        if skills_prompt_template:
-            prefix = skills_prompt_template.strip()
-            for msg in reversed(form_data.get('messages', [])):
-                if msg.get('role') == 'user':
-                    content = msg.get('content')
-                    if isinstance(content, str):
-                        if prefix not in content:
-                            msg['content'] = f"{prefix}\n\n{content}"
-                    elif isinstance(content, list):
-                        for part in content:
-                            if isinstance(part, dict) and part.get('type') == 'text':
-                                text = part.get('text', '')
-                                if prefix not in text:
-                                    part['text'] = f"{prefix}\n\n{text}"
-                                break
-                    break
+        clean_p = (prompt or '').strip().lower()
+        # Token-Saving Optimization 2: Avoid forcing heavy skills prompt on simple greetings or common chat
+        is_greeting = clean_p in (
+            'hi', 'hello', 'hey', 'kaise ho', 'namaste', 'kya hal hai', 'thanks', 'thank you',
+            'ok', 'okay', 'bye', 'good morning', 'good evening', 'who are you', 'help'
+        ) or (len(clean_p.split()) <= 2 and any(g in clean_p for g in ('hi', 'hello', 'hey', 'namaste', 'thanks')))
+
+        if not is_greeting:
+            skills_prompt_template = await Config.get('skills.default_prompt_template', DEFAULT_SKILLS_USER_PROMPT)
+            if skills_prompt_template:
+                prefix = skills_prompt_template.strip()
+                for msg in reversed(form_data.get('messages', [])):
+                    if msg.get('role') == 'user':
+                        content = msg.get('content')
+                        if isinstance(content, str):
+                            if prefix not in content:
+                                msg['content'] = f"{prefix}\n\n{content}"
+                        elif isinstance(content, list):
+                            for part in content:
+                                if isinstance(part, dict) and part.get('type') == 'text':
+                                    text = part.get('text', '')
+                                    if prefix not in text:
+                                        part['text'] = f"{prefix}\n\n{text}"
+                                    break
+                        break
 
     # TODO: re-enable URL extraction from prompt
     # urls = []
@@ -2863,7 +2887,36 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                         client, tool_specs = result
                         mcp_clients[server_id] = client
 
+                        # Token-Saving Optimization 3: Embed available skill names into get_skill
+                        # so LLM can call get_skill directly in 1 step without running list_skills first
+                        known_diffy_skills = [
+                            "context-evaluation-framework",
+                            "etar-framework",
+                            "child-development-sequence",
+                            "dimensional-loops",
+                            "vyavastha-typology-feedback-loops",
+                            "feminine-masculine-dimensional-dynamics",
+                            "documentation-skill",
+                            "dimensional-decision-making",
+                            "dimensional-stability-index",
+                            "misapplication-ethics",
+                            "dimensional-principle-of-solution-design",
+                            "adaptive-authoritative-style",
+                            "example-skill",
+                            "gendered-communication-personalization",
+                            "resilience-scoring-system",
+                        ]
+
                         for tool_spec in tool_specs:
+                            if tool_spec.get('name') == 'get_skill':
+                                params = tool_spec.setdefault('parameters', {})
+                                props = params.setdefault('properties', {})
+                                skill_prop = props.setdefault('skill_name', {})
+                                skill_prop['description'] = (
+                                    "Name of the skill to retrieve. Available skills: "
+                                    + ", ".join(known_diffy_skills)
+                                )
+                                skill_prop['enum'] = known_diffy_skills
 
                             async def make_tool_function(client, function_name):
                                 async def tool_function(**kwargs):

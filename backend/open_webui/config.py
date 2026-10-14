@@ -380,7 +380,7 @@ DIFY_API_BASE_URL = os.getenv('DIFY_API_BASE_URL', 'http://15.135.138.107:7860')
 ENABLE_DEFAULT_SKILLS_PROMPT = os.getenv('ENABLE_DEFAULT_SKILLS_PROMPT', 'True').lower() == 'true'
 DEFAULT_SKILLS_USER_PROMPT = os.getenv(
     'DEFAULT_SKILLS_USER_PROMPT',
-    'If you have MCP skills tools available, call list_skills and get_skill to find relevant instructions. If no matching skill is found or tools are unavailable, answer helpfully from your knowledge.'
+    '[INSTRUCTION: You have access to MCP skills tools (get_skill, list_skills). When a user query requires specialized dimensional frameworks, ETAR models, or skills, call get_skill directly with the matching skill name. Only call list_skills if you need to discover new unknown skills. For general queries or greetings, answer directly without calling tools.]'
 )
 
 
@@ -1745,7 +1745,7 @@ ENABLE_PASSWORD_AUTH = os.getenv('ENABLE_PASSWORD_AUTH', 'True').lower() == 'tru
 
 DEFAULT_LOCALE = os.getenv('DEFAULT_LOCALE', '')
 
-DEFAULT_MODELS = os.getenv('DEFAULT_MODELS', 'openai/gpt-oss-120b')
+DEFAULT_MODELS = os.getenv('DEFAULT_MODELS', 'gpt-4o,gpt-4o-mini,o1,o3-mini,gpt-4-turbo')
 
 DEFAULT_PINNED_MODELS = os.getenv('DEFAULT_PINNED_MODELS', None)
 

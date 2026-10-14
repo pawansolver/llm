@@ -159,7 +159,11 @@ class MultiAgentMediationEngine:
         if OPENAI_API_BASE_URLS and OPENAI_API_KEYS:
             for i, base_url in enumerate(OPENAI_API_BASE_URLS):
                 key = OPENAI_API_KEYS[i] if i < len(OPENAI_API_KEYS) else ""
-                if "gemini" in clean_model.lower() and "googleapis.com" in base_url:
+                if ("openai.com" in base_url or "api.openai.com" in base_url) and any(m in clean_model.lower() for m in ("gpt", "o1", "o3", "chatgpt")):
+                    target_url = base_url
+                    target_key = key
+                    break
+                elif "gemini" in clean_model.lower() and "googleapis.com" in base_url:
                     target_url = base_url
                     target_key = key
                     break
@@ -168,7 +172,15 @@ class MultiAgentMediationEngine:
                     target_key = key
                     break
 
-            # Fallback to Gemini if requested or if it's the primary cloud provider
+            # Fallback to OpenAI if model is OpenAI or if it's the primary cloud provider
+            if not target_url:
+                for i, base_url in enumerate(OPENAI_API_BASE_URLS):
+                    if "openai.com" in base_url:
+                        target_url = base_url
+                        target_key = OPENAI_API_KEYS[i] if i < len(OPENAI_API_KEYS) else ""
+                        break
+
+            # Fallback to Gemini if requested
             if not target_url and "gemini" in clean_model.lower():
                 for i, base_url in enumerate(OPENAI_API_BASE_URLS):
                     if "googleapis.com" in base_url:
@@ -184,7 +196,7 @@ class MultiAgentMediationEngine:
                         "Content-Type": "application/json"
                     }
                     payload = {
-                        "model": clean_model if "gemini" in clean_model else "llama-3.3-70b-versatile",
+                        "model": clean_model if clean_model else "gpt-4o",
                         "messages": [
                             {"role": "system", "content": system_prompt},
                             {"role": "user", "content": user_content}

@@ -835,6 +835,27 @@ async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
     models = get_merged_models(map(extract_data, responses))
     log.debug(f'models: {models}')
 
+    default_models_str = os.getenv('DEFAULT_MODELS') or ''
+    if not default_models_str:
+        try:
+            default_models_str = await Config.get('ui.default_models') or ''
+        except Exception:
+            pass
+
+    if default_models_str:
+        allowed_ids = [m.strip() for m in default_models_str.split(',') if m.strip()]
+        if allowed_ids:
+            filtered_models = {}
+            for mid in allowed_ids:
+                if mid in models:
+                    filtered_models[mid] = models[mid]
+                else:
+                    alt_mid = mid.removeprefix('openai/') if mid.startswith('openai/') else f'openai/{mid}'
+                    if alt_mid in models:
+                        filtered_models[alt_mid] = models[alt_mid]
+            if filtered_models:
+                models = filtered_models
+
     request.app.state.OPENAI_MODELS = models
     return {'data': list(models.values())}
 
@@ -1494,6 +1515,9 @@ async def generate_chat_completion(
     # Strip internal / non-standard fields that strict upstream providers (like Google Gemini) reject
     for non_std_key in ['tool_ids', 'session_id', 'chat_id', 'id', 'features', 'files', 'variables', 'chat_variables', 'terminal_id', 'filter_ids', 'metadata', 'background_tasks', 'model_item']:
         payload.pop(non_std_key, None)
+
+    if not payload.get('tools'):
+        payload.pop('tools', None)
 
     payload = json.dumps(payload)
 

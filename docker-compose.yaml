@@ -7,10 +7,15 @@ services:
       - "${PORT:-8080}:8080"
     volumes:
       - open-webui-data:/app/backend/data
+    env_file:
+      - .env
     environment:
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://ollama:11434}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_API_KEYS=${OPENAI_API_KEYS:-}
       - OPENAI_API_BASE_URL=${OPENAI_API_BASE_URL:-}
+      - OPENAI_API_BASE_URLS=${OPENAI_API_BASE_URLS:-}
+      - DEFAULT_MODELS=${DEFAULT_MODELS:-gpt-4o,gpt-4o-mini,o1,o3-mini,gpt-4-turbo}
       - WEBUI_SECRET_KEY=${WEBUI_SECRET_KEY:-}
       - PORT=8080
     extra_hosts:
