@@ -1512,8 +1512,33 @@ async def generate_chat_completion(
     if not is_streaming_request:
         payload.pop('stream_options', None)
 
-    # Strip internal / non-standard fields that strict upstream providers (like Google Gemini) reject
-    for non_std_key in ['tool_ids', 'session_id', 'chat_id', 'id', 'features', 'files', 'variables', 'chat_variables', 'terminal_id', 'filter_ids', 'metadata', 'background_tasks', 'model_item']:
+    # Strip internal / non-standard fields that strict upstream providers (like OpenAI, Google Gemini) reject
+    for non_std_key in [
+        'tool_ids',
+        'session_id',
+        'chat_id',
+        'id',
+        'features',
+        'files',
+        'variables',
+        'chat_variables',
+        'terminal_id',
+        'filter_ids',
+        'metadata',
+        'background_tasks',
+        'model_item',
+        'model_controls',
+        'tool_approval_mode',
+        'function_calling',
+        'reasoning_tags',
+        'compact_token_threshold',
+        'stream_delta_chunk_size',
+        'params',
+        'controls',
+        'system',
+        'note_id',
+        'title',
+    ]:
         payload.pop(non_std_key, None)
 
     if not payload.get('tools'):

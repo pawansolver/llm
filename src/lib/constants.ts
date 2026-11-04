@@ -3,8 +3,8 @@ import { browser, dev } from '$app/environment';
 
 export const APP_NAME = 'fluAi';
 
-export const WEBUI_HOSTNAME = browser ? (dev ? `${location.hostname}:8080` : `pawankkr-openwebui.hf.space`) : '';
-export const WEBUI_BASE_URL = browser ? (dev ? `http://${WEBUI_HOSTNAME}` : `https://pawankkr-openwebui.hf.space`) : ``;
+export const WEBUI_HOSTNAME = browser ? (dev ? `${location.hostname}:8080` : `15.135.138.107:8080`) : '';
+export const WEBUI_BASE_URL = browser ? (dev ? `http://${WEBUI_HOSTNAME}` : `http://15.135.138.107:8080`) : ``;
 export const WEBUI_API_BASE_URL = `${WEBUI_BASE_URL}/api/v1`;
 
 export const OLLAMA_API_BASE_URL = `${WEBUI_BASE_URL}/ollama`;
@@ -12,7 +12,7 @@ export const OPENAI_API_BASE_URL = `${WEBUI_BASE_URL}/openai`;
 export const AUDIO_API_BASE_URL = `${WEBUI_BASE_URL}/api/v1/audio`;
 export const IMAGES_API_BASE_URL = `${WEBUI_BASE_URL}/api/v1/images`;
 export const RETRIEVAL_API_BASE_URL = `${WEBUI_BASE_URL}/api/v1/retrieval`;
-export const DIFY_API_BASE_URL = `https://pawan11112-diffyproject.hf.space`;
+export const DIFY_API_BASE_URL = `http://15.135.138.107:7860`;
 
 // The version changes, but the promise must not. Let what
 // was built here keep its word across every release.

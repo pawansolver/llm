@@ -2394,6 +2394,21 @@ async def get_app_config(request: Request):
         'version': VERSION,
         'default_locale': str(DEFAULT_LOCALE),
         'i18n': config.get('ui.i18n') or {},
+        'audio': {
+            'realtime': {
+                'enabled': config.get('audio.realtime.enabled'),
+                'model': config.get('audio.realtime.model'),
+                'voice': config.get('audio.realtime.voice'),
+            },
+            'tts': {
+                'engine': config.get('audio.tts.engine') or 'openai',
+                'voice': config.get('audio.tts.voice') or 'alloy',
+                'split_on': config.get('audio.tts.split_on') or 'punctuation',
+            },
+            'stt': {
+                'engine': config.get('audio.stt.engine') or 'openai',
+            },
+        },
         'oauth': {
             # Hide providers (and thus the login buttons / auto-redirect) when OAuth
             # is disabled, without clearing the admin's provider configuration.
@@ -2682,6 +2697,7 @@ async def get_app_version():
 
 @app.get('/api/version/updates')
 async def get_app_latest_release_version(user=Depends(get_verified_user)):
+    return {'current': VERSION, 'latest': VERSION}
     if not ENABLE_VERSION_UPDATE_CHECK:
         log.debug(f'Version update check is disabled, returning current version as latest version')
         return {'current': VERSION, 'latest': VERSION}

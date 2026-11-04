@@ -42,6 +42,32 @@ class OpenAIAdapter(BaseProviderAdapter):
 
     def prepare_request_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
         prepared = copy.deepcopy(payload)
+        for k in [
+            "model_controls",
+            "tool_approval_mode",
+            "function_calling",
+            "reasoning_tags",
+            "compact_token_threshold",
+            "stream_delta_chunk_size",
+            "params",
+            "controls",
+            "system",
+            "note_id",
+            "title",
+            "metadata",
+            "chat_id",
+            "session_id",
+            "id",
+            "features",
+            "files",
+            "variables",
+            "chat_variables",
+            "terminal_id",
+            "filter_ids",
+            "background_tasks",
+            "model_item",
+        ]:
+            prepared.pop(k, None)
         model = str(prepared.get("model", "")).lower()
         if model.startswith("o1") or model.startswith("o3") or "reasoning" in model:
             if "max_tokens" in prepared and "max_completion_tokens" not in prepared:
