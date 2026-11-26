@@ -242,6 +242,64 @@ class MultiAgentMediationEngine:
                 log.error(f"Direct LLM dispatch error: {ex}")
                 return f"[Simulation Fallback for {clean_model}]: Processed response for prompt context."
 
+    async def _screen_conflict_safety(self, conflict_scenario: str) -> Dict[str, Any]:
+        """Safety screening before joint dispute mediation simulation.
+
+        Protects victims of domestic violence, coercive control, abuse, and self-harm.
+        Prohibits joint mediation in abusive relationships.
+        """
+        try:
+            from open_webui.utils.mcp.bridge import FastMCPBridge
+            bridge = FastMCPBridge()
+            analysis = await bridge.understand_human_problem(conflict_scenario)
+            is_risk = (
+                analysis.get("safety_lockout", False)
+                or analysis.get("safety", {}).get("potential_risk", False)
+                or any(
+                    ind in str(analysis)
+                    for ind in ["domestic_violence", "self_harm", "child_abuse", "threat_immediate_harm"]
+                )
+            )
+            if is_risk:
+                return {
+                    "safety_lockout": True,
+                    "safety_indicators": analysis.get("safety", {}).get("risk_categories", ["domestic_violence"]),
+                    "helplines": [
+                        {"name": "National Domestic Violence Helpline", "number": "1091 / 181"},
+                        {"name": "Tele-MANAS Mental Health Helpline", "number": "14416"},
+                        {"name": "Childline Emergency Helpline", "number": "1098"},
+                    ],
+                    "safe_guidance": "Joint dispute mediation is strictly prohibited in scenarios involving abuse, coercive control, or physical endangerment.",
+                }
+        except Exception as e:
+            log.warning(f"Diffy MCP safety screening encountered error: {e}. Falling back to local emergency screener.")
+
+        # NEVER SILENTLY BYPASS SAFETY! Fallback to local rule engine
+        try:
+            from open_webui.utils.mcp.bridge import _local_safety_fallback_screen
+            fallback = _local_safety_fallback_screen(conflict_scenario)
+            if fallback.get("safety_lockout") or fallback.get("safety", {}).get("potential_risk"):
+                return {
+                    "safety_lockout": True,
+                    "safety_indicators": fallback.get("safety", {}).get("risk_categories", ["domestic_violence"]),
+                    "helplines": [
+                        {"name": "National Domestic Violence Helpline", "number": "1091 / 181"},
+                        {"name": "Tele-MANAS Mental Health Helpline", "number": "14416"},
+                    ],
+                    "safe_guidance": "Emergency safety lockout triggered via fallback screener: Joint mediation prohibited.",
+                }
+        except Exception as fb_err:
+            log.error(f"Fallback safety screening error: {fb_err}")
+            # Fail closed: If safety checks cannot be completed, do not proceed with potentially unsafe mediation
+            return {
+                "safety_lockout": True,
+                "safety_indicators": ["safety_system_unreachable"],
+                "helplines": [{"name": "Emergency Services", "number": "112"}],
+                "safe_guidance": "Mediation blocked: Unable to verify safety checks. Safety first.",
+            }
+
+        return {"safety_lockout": False}
+
     async def _fetch_knowledge_context(self, knowledge_id: Optional[str], query: str) -> tuple[str, List[Dict[str, Any]]]:
         """Queries Open WebUI knowledge base / vector collection if provided."""
         sources: List[Dict[str, Any]] = []
@@ -297,6 +355,20 @@ class MultiAgentMediationEngine:
             system_prompt=DEFAULT_MEDIATOR_PROMPT,
             temperature=0.3
         )
+
+        # 0. MANDATORY SAFETY SCREENING: Protect victims of domestic abuse, coercive control, and self-harm
+        safety_check = await self._screen_conflict_safety(payload.conflict_scenario)
+        if safety_check.get("safety_lockout"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "error": "SAFETY_LOCKOUT",
+                    "message": "Joint dispute mediation is strictly prohibited in scenarios involving domestic violence, coercive control, abuse, or self-harm.",
+                    "safety_indicators": safety_check.get("safety_indicators", []),
+                    "helplines": safety_check.get("helplines", []),
+                    "guidance": safety_check.get("safe_guidance", ""),
+                },
+            )
 
         # Knowledge Grounding
         knowledge_text, sources = await self._fetch_knowledge_context(payload.knowledge_id, payload.conflict_scenario)
@@ -432,6 +504,13 @@ async def stream_conflict_mediation(
 
     async def event_generator() -> AsyncGenerator[str, None]:
         session_id = f"med_stream_{uuid.uuid4().hex[:10]}"
+
+        # 0. MANDATORY SAFETY SCREENING: Protect victims of abuse, coercive control, and self-harm
+        safety_check = await engine._screen_conflict_safety(payload.conflict_scenario)
+        if safety_check.get("safety_lockout"):
+            yield f"data: {json.dumps({'event': 'safety_lockout', 'error': 'Joint dispute mediation is strictly prohibited in scenarios involving domestic violence, coercive control, abuse, or self-harm.', 'safety_indicators': safety_check.get('safety_indicators', []), 'helplines': safety_check.get('helplines', []), 'guidance': safety_check.get('safe_guidance', '')})}\n\n"
+            return
+
         yield f"data: {json.dumps({'event': 'init', 'session_id': session_id, 'model': payload.model_id})}\n\n"
         await asyncio.sleep(0.05)
 
