@@ -2,6 +2,7 @@
 Hugging Face Spaces Entry Point for fluAi (Open WebUI)
 """
 import os
+import secrets
 import sys
 from pathlib import Path
 
@@ -22,9 +23,11 @@ os.environ.setdefault("HOST", "0.0.0.0")
 os.environ["FRONTEND_BUILD_DIR"] = str(frontend_dir.resolve())
 os.environ.setdefault("DATA_DIR", str(BACKEND_DIR / "data"))
 os.environ.setdefault("DOCKER", "false")
-os.environ.setdefault("WEBUI_SECRET_KEY", "fluai_secret_key_987654321_secure")
+if not os.environ.get("WEBUI_SECRET_KEY"):
+    os.environ["WEBUI_SECRET_KEY"] = secrets.token_urlsafe(32)
 os.environ.setdefault("ENABLE_SIGNUP", "true")
-os.environ.setdefault("DIFY_API_BASE_URL", "https://pawan11112-diffyproject.hf.space")
+if os.environ.get("DIFY_API_BASE_URL"):
+    os.environ.setdefault("DIFFY_AGENT_API_URL", os.environ["DIFY_API_BASE_URL"].rstrip("/") + "/v1")
 
 print(f"[fluAi] Frontend build dir: {os.environ['FRONTEND_BUILD_DIR']} (exists: {frontend_dir.exists()})")
 

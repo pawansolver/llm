@@ -18,6 +18,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 log = logging.getLogger(__name__)
 
+
+def normalize_model_tags(tags: Any) -> list[dict[str, str]]:
+    """Normalize model tags into [{'name': ...}] dicts."""
+    if not isinstance(tags, list):
+        return []
+
+    normalized: list[dict[str, str]] = []
+    for tag in tags:
+        name = tag.get('name') if isinstance(tag, dict) else tag
+        if isinstance(name, str) and name.strip():
+            normalized.append({'name': name.strip()})
+    return normalized
+
+
 # Track invalid profile_image_url values we've already warned about so we
 # don't flood the logs on every DB read (the validator fires per-row).
 _warned_profile_urls: set[str] = set()
@@ -99,15 +113,7 @@ class ModelMeta(BaseModel):
     @classmethod
     def normalize_tags(cls, data):
         if isinstance(data, dict) and 'tags' in data:
-            raw_tags = data['tags']
-            if isinstance(raw_tags, list):
-                normalized = []
-                for tag in raw_tags:
-                    if isinstance(tag, str):
-                        normalized.append({'name': tag})
-                    elif isinstance(tag, dict) and 'name' in tag:
-                        normalized.append(tag)
-                data['tags'] = normalized
+            data['tags'] = normalize_model_tags(data['tags'])
         return data
 
 

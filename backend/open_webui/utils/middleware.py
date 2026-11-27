@@ -2834,19 +2834,20 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         # Server side tools
         tool_ids = metadata.get('tool_ids', None)
 
-        # Always auto-attach enabled MCP tool servers (e.g. Diffy) to every chat session
-        tool_server_connections = await Config.get('tool_server.connections', []) or []
+        # Only attach MCP tool servers when direct tool servers are explicitly enabled
         mcp_server_ids = []
-        for c in tool_server_connections:
-            if c.get('type', '') == 'mcp' and (c.get('config') or {}).get('enable', True):
-                s_id = (
-                    (c.get('info') or {}).get('id')
-                    or c.get('id')
-                    or c.get('name', '').lower().replace(' ', '_')
-                    or 'diffy'
-                )
-                if s_id and s_id not in mcp_server_ids:
-                    mcp_server_ids.append(s_id)
+        if os.getenv('ENABLE_TOOL_SERVERS', 'false').lower() == 'true':
+            tool_server_connections = await Config.get('tool_server.connections', []) or []
+            for c in tool_server_connections:
+                if c.get('type', '') == 'mcp' and (c.get('config') or {}).get('enable', True):
+                    s_id = (
+                        (c.get('info') or {}).get('id')
+                        or c.get('id')
+                        or c.get('name', '').lower().replace(' ', '_')
+                        or 'diffy'
+                    )
+                    if s_id and s_id not in mcp_server_ids:
+                        mcp_server_ids.append(s_id)
         if mcp_server_ids:
             if tool_ids is None:
                 tool_ids = []
@@ -2887,37 +2888,7 @@ async def process_chat_payload(request, form_data, user, metadata, model):
                         client, tool_specs = result
                         mcp_clients[server_id] = client
 
-                        # Token-Saving Optimization 3: Embed available skill names into get_skill
-                        # so LLM can call get_skill directly in 1 step without running list_skills first
-                        known_diffy_skills = [
-                            "context-evaluation-framework",
-                            "etar-framework",
-                            "child-development-sequence",
-                            "dimensional-loops",
-                            "vyavastha-typology-feedback-loops",
-                            "feminine-masculine-dimensional-dynamics",
-                            "documentation-skill",
-                            "dimensional-decision-making",
-                            "dimensional-stability-index",
-                            "misapplication-ethics",
-                            "dimensional-principle-of-solution-design",
-                            "adaptive-authoritative-style",
-                            "example-skill",
-                            "gendered-communication-personalization",
-                            "resilience-scoring-system",
-                        ]
-
                         for tool_spec in tool_specs:
-                            if tool_spec.get('name') == 'get_skill':
-                                params = tool_spec.setdefault('parameters', {})
-                                props = params.setdefault('properties', {})
-                                skill_prop = props.setdefault('skill_name', {})
-                                skill_prop['description'] = (
-                                    "Name of the skill to retrieve. Available skills: "
-                                    + ", ".join(known_diffy_skills)
-                                )
-                                skill_prop['enum'] = known_diffy_skills
-
                             async def make_tool_function(client, function_name):
                                 async def tool_function(**kwargs):
                                     return await client.call_tool(

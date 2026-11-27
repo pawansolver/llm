@@ -1232,3 +1232,11 @@ OTEL_METRICS_OTLP_SPAN_EXPORTER = os.getenv(
 OTEL_LOGS_OTLP_SPAN_EXPORTER = os.getenv(
     'OTEL_LOGS_OTLP_SPAN_EXPORTER', OTEL_OTLP_SPAN_EXPORTER
 ).lower()  # grpc or http
+
+ENABLE_FUNCTIONS = os.getenv('ENABLE_FUNCTIONS', 'True').lower() == 'true'
+ENABLE_TOOLS = os.getenv('ENABLE_TOOLS', 'True').lower() == 'true'
+ENABLE_TOOL_SERVERS = os.getenv('ENABLE_TOOL_SERVERS', 'False').lower() == 'true'
+REDIS_TASK_TTL = int(os.getenv('REDIS_TASK_TTL', '0'))
+USE_SLIM = os.getenv('USE_SLIM', 'False').lower() == 'true'
+_ws_hb = os.getenv('WEBSOCKET_HEARTBEAT_INTERVAL', '').strip()
+WEBSOCKET_HEARTBEAT_INTERVAL = int(_ws_hb) if _ws_hb.isdigit() else None
