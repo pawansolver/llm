@@ -27,7 +27,10 @@ if not os.environ.get("WEBUI_SECRET_KEY"):
     os.environ["WEBUI_SECRET_KEY"] = secrets.token_urlsafe(32)
 os.environ.setdefault("ENABLE_SIGNUP", "true")
 if os.environ.get("DIFY_API_BASE_URL"):
-    os.environ.setdefault("DIFFY_AGENT_API_URL", os.environ["DIFY_API_BASE_URL"].rstrip("/") + "/v1")
+    agent_v1_url = os.environ["DIFY_API_BASE_URL"].rstrip("/") + "/v1"
+    os.environ.setdefault("ENABLE_OPENAI_API", "true")
+    os.environ.setdefault("OPENAI_API_BASE_URL", agent_v1_url)
+    os.environ.setdefault("OPENAI_API_BASE_URLS", agent_v1_url)
 
 print(f"[fluAi] Frontend build dir: {os.environ['FRONTEND_BUILD_DIR']} (exists: {frontend_dir.exists()})")
 

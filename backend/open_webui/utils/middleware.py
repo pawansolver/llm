@@ -104,7 +104,6 @@ from open_webui.utils.filter import (
 
 from open_webui.utils.json_codec import JSONCodec
 from open_webui.utils.mcp.client import MCPClient
-from open_webui.providers import parse_and_repair_json, resolve_mcp_tool_name, debug_trace
 from open_webui.utils.memory import add_memory_context, review_memory_after_turn
 from open_webui.utils.misc import (
     add_or_update_system_message,
@@ -5128,12 +5127,34 @@ async def streaming_chat_response_handler(response, ctx):
 
                     def parse_tool_params(tool_call):
                         tool_args = tool_call.get('function', {}).get('arguments', '{}')
-                        params, err = parse_and_repair_json(tool_args)
-                        if params is None:
-                            log.warning('Could not parse or repair tool arguments: %s (%s)', tool_args, err)
-                            return None
+                        if isinstance(tool_args, dict):
+                            params = tool_args
+                        elif not tool_args or not str(tool_args).strip():
+                            params = {}
+                        else:
+                            try:
+                                loaded = json.loads(str(tool_args).strip())
+                                params = loaded if isinstance(loaded, dict) else {'items': loaded}
+                            except Exception:
+                                try:
+                                    loaded = ast.literal_eval(str(tool_args).strip())
+                                    params = loaded if isinstance(loaded, dict) else {'value': loaded}
+                                except Exception as e:
+                                    log.warning('Could not parse tool arguments: %s (%s)', tool_args, e)
+                                    return None
                         tool_call.setdefault('function', {})['arguments'] = json.dumps(params)
                         return params
+
+                    def resolve_tool_entry(tool_name, available_tools):
+                        if tool_name in available_tools:
+                            return tool_name, available_tools[tool_name]
+                        alt = tool_name.replace('__', '_')
+                        if alt in available_tools:
+                            return alt, available_tools[alt]
+                        for reg_name, entry in available_tools.items():
+                            if reg_name.endswith(f'__{tool_name}') or reg_name.endswith(f'_{tool_name}'):
+                                return reg_name, entry
+                        return None, None
 
                     async def execute_tool_call(tool_call):
                         name = tool_call.get('function', {}).get('name', '')
@@ -5141,7 +5162,7 @@ async def streaming_chat_response_handler(response, ctx):
                         if params is None:
                             return {}, None, None, None, False
 
-                        resolved_name, tool = resolve_mcp_tool_name(name, tools)
+                        resolved_name, tool = resolve_tool_entry(name, tools)
                         if not tool:
                             return params, f'Error: Tool "{name}" not found.', None, None, False
                         spec = tool.get('spec', {})
@@ -5197,12 +5218,7 @@ async def streaming_chat_response_handler(response, ctx):
                         tool_call['id'] = tool_call_id
                         tool_function_name = tool_call.get('function', {}).get('name', '')
                         tool_function_params, tool_result, tool, tool_type, direct_tool = tool_results[id(tool_call)]
-                        debug_trace(
-                            'TOOL CALL',
-                            id=tool_call_id,
-                            name=tool_function_name,
-                            params=tool_function_params,
-                        )
+                        log.debug('TOOL CALL id=%s name=%s', tool_call_id, tool_function_name)
                         if tool_result is None:
                             results.append(
                                 {
@@ -5215,12 +5231,7 @@ async def streaming_chat_response_handler(response, ctx):
                             )
                             continue
 
-                        debug_trace(
-                            'MCP RESULT',
-                            id=tool_call_id,
-                            name=tool_function_name,
-                            success=(tool_result is not None and not str(tool_result).startswith('Error:')),
-                        )
+                        log.debug('MCP RESULT id=%s name=%s', tool_call_id, tool_function_name)
 
                         tool_result, tool_result_files, tool_result_embeds = await process_tool_result(
                             request,

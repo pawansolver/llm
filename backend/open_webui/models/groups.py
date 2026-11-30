@@ -300,7 +300,12 @@ class GroupTable:
                 'total': total,
             }
 
-    async def get_groups_by_member_id(self, user_id: str, db: Optional[AsyncSession] = None) -> list[GroupModel]:
+    async def get_groups_by_member_id(
+        self,
+        user_id: str,
+        include_inherited: bool = False,
+        db: Optional[AsyncSession] = None,
+    ) -> list[GroupModel]:
         async with get_async_db_context(db) as db:
             result = await db.execute(
                 select(Group)
@@ -641,6 +646,29 @@ class GroupTable:
         except Exception as e:
             log.exception(e)
             return None
+
+
+def resolve_group_default_models(
+    groups: Optional[list[GroupModel]] = None,
+) -> tuple[Optional[list[str]], Optional[list[str]]]:
+    """Extract ordered default model IDs from user groups when configured."""
+    if not groups:
+        return None, None
+    seen: set[str] = set()
+    resolved: list[str] = []
+    for group in groups:
+        data = getattr(group, 'data', None) or {}
+        if not isinstance(data, dict):
+            continue
+        cfg = data.get('config') if isinstance(data.get('config'), dict) else {}
+        raw = cfg.get('default_models') if cfg.get('default_models') is not None else data.get('default_models')
+        items = raw.split(',') if isinstance(raw, str) else (raw if isinstance(raw, list) else [])
+        for item in items:
+            mid = str(item or '').strip()
+            if mid and mid not in seen:
+                seen.add(mid)
+                resolved.append(mid)
+    return (resolved or None), None
 
 
 Groups = GroupTable()

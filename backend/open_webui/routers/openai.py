@@ -843,21 +843,45 @@ async def get_all_models(request: Request, user: UserModel) -> dict[str, list]:
             pass
 
     if default_models_str:
-        allowed_ids = [m.strip() for m in default_models_str.split(',') if m.strip()]
-        if allowed_ids:
-            filtered_models = {}
-            for mid in allowed_ids:
-                if mid in models:
-                    filtered_models[mid] = models[mid]
-                else:
-                    alt_mid = mid.removeprefix('openai/') if mid.startswith('openai/') else f'openai/{mid}'
-                    if alt_mid in models:
-                        filtered_models[alt_mid] = models[alt_mid]
-            if filtered_models:
-                models = filtered_models
+        filtered_list = apply_default_models_filter(list(models.values()), default_models_str)
+        models = {(m.get('id') or m.get('name')): m for m in filtered_list if (m.get('id') or m.get('name'))}
 
     request.app.state.OPENAI_MODELS = models
     return {'data': list(models.values())}
+
+
+def apply_default_models_filter(model_list: list[dict], default_models_str: str) -> list[dict]:
+    """Filter models to DEFAULT_MODELS priority order while preserving dynamic Diffy Ollama models."""
+    allowed_ids = [m.strip() for m in (default_models_str or '').split(',') if m.strip()]
+    if not allowed_ids:
+        return model_list
+
+    models_by_id = {}
+    for m in model_list:
+        mid = m.get('id') or m.get('name')
+        if mid and mid not in models_by_id:
+            models_by_id[mid] = m
+
+    filtered: list[dict] = []
+    seen: set[str] = set()
+    for mid in allowed_ids:
+        candidate = (
+            mid
+            if mid in models_by_id
+            else (mid.removeprefix('openai/') if mid.startswith('openai/') else f'openai/{mid}')
+        )
+        if candidate in models_by_id and candidate not in seen:
+            filtered.append(models_by_id[candidate])
+            seen.add(candidate)
+
+    for m in model_list:
+        mid = m.get('id') or m.get('name')
+        upstream_owner = (m.get('openai') or {}).get('owned_by') if isinstance(m.get('openai'), dict) else None
+        if mid and mid not in seen and 'diffy-ollama' in (m.get('owned_by'), upstream_owner):
+            filtered.append(m)
+            seen.add(mid)
+
+    return filtered or model_list
 
 
 @router.get('/models')
@@ -1421,18 +1445,6 @@ async def generate_chat_completion(
 
     prefix_id = api_config.get('prefix_id', None)
     payload['model'] = strip_provider_model_prefix(payload['model'], prefix_id)
-
-    # Provider adapter payload preparation & sanitized debug tracing
-    from open_webui.providers import registry, debug_trace
-    adapter = registry.get_adapter(base_url=url, model_id=payload.get('model', ''))
-    payload = adapter.prepare_request_payload(payload)
-
-    debug_trace(
-        'LLM REQUEST',
-        provider=adapter.provider_name,
-        model=payload.get('model'),
-        tools=payload.get('tools') or [],
-    )
 
     # Add user info to the payload if the model is a pipeline
     if 'pipeline' in model and model.get('pipeline'):

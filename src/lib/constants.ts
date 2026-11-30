@@ -3,8 +3,26 @@ import { browser, dev } from '$app/environment';
 
 export const APP_NAME = 'fluAi';
 
-export const WEBUI_HOSTNAME = browser ? (dev ? `${location.hostname}:8080` : `15.135.138.107:8080`) : '';
-export const WEBUI_BASE_URL = browser ? (dev ? `http://${WEBUI_HOSTNAME}` : `http://15.135.138.107:8080`) : ``;
+const isCapacitorNative =
+	browser &&
+	Boolean(
+		(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+	);
+
+export const WEBUI_HOSTNAME = browser
+	? isCapacitorNative
+		? `15.135.138.107:8080`
+		: dev
+			? `${location.hostname}:8080`
+			: location.host
+	: '';
+export const WEBUI_BASE_URL = browser
+	? isCapacitorNative
+		? `http://15.135.138.107:8080`
+		: dev
+			? `http://${WEBUI_HOSTNAME}`
+			: ''
+	: '';
 export const WEBUI_API_BASE_URL = `${WEBUI_BASE_URL}/api/v1`;
 
 export const OLLAMA_API_BASE_URL = `${WEBUI_BASE_URL}/ollama`;
@@ -12,7 +30,10 @@ export const OPENAI_API_BASE_URL = `${WEBUI_BASE_URL}/openai`;
 export const AUDIO_API_BASE_URL = `${WEBUI_BASE_URL}/api/v1/audio`;
 export const IMAGES_API_BASE_URL = `${WEBUI_BASE_URL}/api/v1/images`;
 export const RETRIEVAL_API_BASE_URL = `${WEBUI_BASE_URL}/api/v1/retrieval`;
-export const DIFY_API_BASE_URL = `http://15.135.138.107:7860`;
+export const DIFY_API_BASE_URL =
+	browser && !isCapacitorNative && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+		? `http://127.0.0.1:3001`
+		: `http://15.135.138.107:7860`;
 
 // The version changes, but the promise must not. Let what
 // was built here keep its word across every release.
